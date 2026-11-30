@@ -353,7 +353,25 @@ check("best without the pair is the node's own", a.resolve_best(pair_catalog, di
 small = dict(pair_profile, gpus=[spark, dict(pair_gpu, memory_gib=100)])
 check("best falls back to the node's class when the pair recipe doesn't fit", a.resolve_best(pair_catalog, small)[0] == "single")
 check("a paired runtime never runs on one node, nor a single one on the pair", not a.runtime_supports(pair_rt, spark) and not a.runtime_supports(nv_rt, pair_gpu))
+# A validator that runs everywhere, podman or not: quadlet rejects Exec* keys in
+# [Container] and passes [Service] through, so every Exec* line must sit in [Service].
+section, exec_outside = None, []
+for line in text.splitlines():
+  stripped = line.strip()
+  if stripped.startswith("[") and stripped.endswith("]"):
+    section = stripped
+  elif stripped.split("=", 1)[0] in ("ExecStartPre", "ExecStartPost", "ExecStopPost", "ExecStart") and section != "[Service]":
+    exec_outside.append(f"{section}: {stripped[:60]}")
+check("every systemd Exec* key lives in [Service]", not exec_outside, "\n".join(exec_outside))
 pair_text = a.render_container("paired", paired, pair_rt, paired["variant"][0], {"model": "model"}, pair_gpu, "b" * 16)
+section, exec_outside = None, []
+for line in pair_text.splitlines():
+  stripped = line.strip()
+  if stripped.startswith("[") and stripped.endswith("]"):
+    section = stripped
+  elif stripped.split("=", 1)[0] in ("ExecStartPre", "ExecStartPost", "ExecStopPost", "ExecStart") and section != "[Service]":
+    exec_outside.append(f"{section}: {stripped[:60]}")
+check("every systemd Exec* key in the paired unit lives in [Service]", not exec_outside, "\n".join(exec_outside))
 pair_port = a.port_for("paired")
 check("the pair unit shares the host network and publishes nothing", "Network=host" in pair_text and "PublishPort" not in pair_text)
 check("the pair unit binds its API to loopback on the model's port", f'"--host" "127.0.0.1" "--port" "{pair_port}"' in pair_text and f"127.0.0.1:{pair_port}/health" in pair_text)
