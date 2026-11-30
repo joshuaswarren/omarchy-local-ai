@@ -1533,9 +1533,6 @@ def render_container(rid, recipe, runtime, variant, roles, gpu, fileset):
     f"ContainerName={unit_base(rid)}",
     f"Image={runtime['image']}",
     f"Label=org.omarchy.agent-local.recipe={rid}",
-    # A missing weights dir would be auto-created by the container mount and start hollow
-    # (minefield 142): the unit refuses to start until materialize has written the marker.
-    f"ExecStartPre=/usr/bin/env test -f %h/.local/share/omarchy/agent-local/models/{rid}/{fileset}/.complete",
   ]
   if pair:
     # Rank 0 shares the host's network to reach rank 1 over the cable; its API listens on
@@ -1592,6 +1589,10 @@ def render_container(rid, recipe, runtime, variant, roles, gpu, fileset):
     "Notify=healthy",
     "",
     "[Service]",
+    # A missing weights dir would be auto-created by the container mount and start hollow
+    # (minefield 142): the unit refuses to start until materialize has written the marker.
+    # This lives in [Service] because quadlet rejects Exec* keys in [Container].
+    f"ExecStartPre=/usr/bin/env test -f %h/.local/share/omarchy/agent-local/models/{rid}/{fileset}/.complete",
     f"TimeoutStartSec={20 if pair else 12}m",
     "Restart=on-failure",
     "RestartSec=10s",
